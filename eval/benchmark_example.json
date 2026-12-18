@@ -1,0 +1,37 @@
+{
+  "input": "tests/example/input",
+  "rss_start_mb": 23.0,
+  "text": {
+    "docs": 100,
+    "chars_total": 138758,
+    "total_s": 1.1713,
+    "mean_ms": 11.71,
+    "p50_ms": 3.89,
+    "p95_ms": 66.51,
+    "max_ms": 156.06,
+    "throughput_docs_per_s": 85.4
+  },
+  "images": {
+    "pages": 2,
+    "total_s": 3.182,
+    "p50_s": 0.212,
+    "p95_s": 2.97,
+    "max_s": 2.97,
+    "per_page": [
+      {
+        "file": "08_audit_2723088770.pdf",
+        "page": 0,
+        "time_s": 0.212,
+        "entities": 19
+      },
+      {
+        "file": "19_audit_7743380443.pdf",
+        "page": 0,
+        "time_s": 2.97,
+        "entities": 14
+      }
+    ]
+  },
+  "rss_end_mb": 112.7,
+  "estimate_closed_test_p95_s": 962.1
+}

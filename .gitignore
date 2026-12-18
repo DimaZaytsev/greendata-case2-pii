@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# локальные отладочные материалы и большие бинарники (не входят в решение)
+dev/
+_video_frames/
+tessdata/
+*.exe
+*.zip
+extracted/
+
+# рабочие выходы
+out/
+*.log
+
+# фикстуры хранятся в tests/fixtures.zip и распаковываются tests/restore_fixtures.py
+tests/example/
+tests/png_case/
+
+!tests/fixtures.zip

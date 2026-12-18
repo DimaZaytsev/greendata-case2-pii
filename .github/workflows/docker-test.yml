@@ -1,0 +1,54 @@
+name: docker-build-and-test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  docker-build-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore test fixtures from tests/fixtures.zip
+        run: python3 tests/restore_fixtures.py
+
+      - name: Build Docker image
+        run: docker build -t greendata-pii .
+
+      - name: Run container offline (--network none) on example dataset
+        run: |
+          mkdir -p out out_png
+          docker run --rm --network none \
+            -v "$PWD/tests/example/input:/data/input:ro" \
+            -v "$PWD/out:/data/output" \
+            greendata-pii python predict.py --input /data/input --output /data/output
+
+      - name: Run container offline on PNG/OCR case
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/tests/png_case/input:/data/input:ro" \
+            -v "$PWD/out_png:/data/output" \
+            greendata-pii python predict.py --input /data/input --output /data/output
+
+      - name: Validate format and metrics (on host Python 3.12)
+        run: |
+          python -m pip install --quiet -r requirements.txt
+          python eval/ci_check.py --example tests/example --out out --png-case tests/png_case --png-out out_png
+
+      - name: Show sample predictions and benchmark inside container
+        run: |
+          echo "--- text_pred head ---"
+          head -n 2 out/text_pred.jsonl
+          echo "--- img_pred head ---"
+          head -n 1 out/img_pred.jsonl
+          docker run --rm --network none \
+            -v "$PWD/tests/example/input:/data/input:ro" \
+            greendata-pii python eval/benchmark.py --input /data/input | head -n 25 || true
+
+      - name: Live-demo self-test inside container (offline)
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/tests:/app/tests:ro" \
+            greendata-pii python demo.py --selftest
