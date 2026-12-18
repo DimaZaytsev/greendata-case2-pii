@@ -115,6 +115,25 @@ def handle_file(data: bytes, filename: str, mask: bool = False) -> dict:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+SAMPLE_FILES = {
+    "digital": (os.path.join("tests", "example", "input", "imgs", "08_audit_2723088770.pdf"), "08_audit_2723088770.pdf"),
+    "scan": (os.path.join("tests", "example", "input", "imgs", "19_audit_7743380443.pdf"), "19_audit_7743380443.pdf"),
+    "png": (os.path.join("tests", "png_case", "input", "images", "scan_sample.png"), "scan_sample.png"),
+}
+
+
+def handle_sample(name: str, mask: bool = False) -> dict:
+    """Готовый пример из тестовых фикстур (для демо и скриншотов): digital | scan | png."""
+    if name not in SAMPLE_FILES:
+        raise ValueError("Неизвестный пример")
+    rel, fname = SAMPLE_FILES[name]
+    path = os.path.join(HERE, rel)
+    if not os.path.exists(path):
+        raise FileNotFoundError("Фикстуры не распакованы: запустите python tests/restore_fixtures.py")
+    with open(path, "rb") as f:
+        return handle_file(f.read(), fname, mask=mask)
+
+
 # ----------------------------------------------------------------------------
 # HTML-страница (inline CSS/JS, без внешних ресурсов)
 # ----------------------------------------------------------------------------
@@ -223,6 +242,12 @@ footer{margin-top:26px;font-size:12.5px;color:#7a8794}
         <button class="primary" onclick="runFile()">Проверить файл</button>
         <label class="chk"><input type="checkbox" id="maskFile"> Замаскировать (закрасить рамки)</label>
         <span id="fileName" class="note"></span>
+      </div>
+      <div class="row">
+        <span class="note">Примеры:</span>
+        <button class="ghost" onclick="runSample('digital')">Цифровой PDF</button>
+        <button class="ghost" onclick="runSample('scan')">Скан PDF</button>
+        <button class="ghost" onclick="runSample('png')">PNG-скан</button>
       </div>
       <div id="fileErr" class="err"></div>
     </div>
@@ -351,7 +376,30 @@ function renderPage(pg){
   renderTable("fileTable", pg.entities, null);
 }
 
-loadExample();
+async function runSample(name){
+  document.getElementById("fileErr").textContent="Обработка… (скан с OCR может занять 2–5 секунд)";
+  try{
+    const mask=document.getElementById("maskFile").checked;
+    const r=await fetch("/api/sample?name="+encodeURIComponent(name)+(mask?"&mask=1":""));
+    if(!r.ok) throw new Error(await r.text());
+    const d=await r.json();
+    document.getElementById("fileErr").textContent="";
+    document.getElementById("fileName").textContent="Пример: "+d.filename;
+    renderFile(d);
+  }catch(e){ document.getElementById("fileErr").textContent="Ошибка: "+e.message; }
+}
+(function(){
+  const Q=new URLSearchParams(location.search);
+  if(Q.get("mask")==="1"){ document.getElementById("maskText").checked=true; }
+  if(Q.get("tab")==="file"){ showTab("file"); }
+  if(Q.get("sample")){
+    document.getElementById("maskFile").checked = Q.get("mask")==="1";
+    showTab("file");
+    runSample(Q.get("sample"));
+  } else {
+    loadExample();
+  }
+})();
 </script>
 </body>
 </html>
@@ -380,8 +428,16 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/", "/index.html"):
             self._send(200, build_html().encode("utf-8"), "text/html; charset=utf-8")
+        elif parsed.path == "/api/sample":
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                res = handle_sample((qs.get("name") or [""])[0], (qs.get("mask") or ["0"])[0] == "1")
+                self._send(200, json.dumps(res, ensure_ascii=False).encode("utf-8"))
+            except Exception as e:  # noqa: BLE001
+                self._send(404, str(e).encode("utf-8"), "text/plain; charset=utf-8")
         else:
             self._send(404, b"not found", "text/plain; charset=utf-8")
 
@@ -421,6 +477,10 @@ def selftest() -> int:
         out = handle_file(open(png, "rb").read(), "scan_sample.png", mask=False)
         n = len(out["pages"][0]["entities"])
         assert n >= 5, n
+        s1 = handle_sample("png", mask=True)
+        assert len(s1["pages"][0]["entities"]) == n
+        d1 = handle_sample("digital", mask=False)
+        assert len(d1["pages"][0]["entities"]) == 19, len(d1["pages"][0]["entities"])
     html = build_html()
     assert "/api/text" in html and "/api/file" in html and "__EXAMPLE__" not in html and "Здравствуйте" in html
     print("DEMO SELFTEST: PASS (text entities:", len(res["entities"]), ")")
